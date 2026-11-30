@@ -1,16 +1,32 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fetchSpotifyEmbedTracks, mapSpotifyPage, mapYandexPlaylist, parseSpotifyPlaylistUrl, parseYandexPlaylistUrl } from './integrations'
+import { fetchSpotifyEmbedTracks, mapSpotifyPage, mapYandexPlaylist, parseSpotifyEmbedRef, parseSpotifyPlaylistUrl, parseSpotifyTrackUrl, parseYandexPlaylistUrl } from './integrations'
 
 describe('playlist URL parsing', () => {
-  it('accepts Spotify playlist links and URIs', () => {
+  it('accepts Spotify playlist links, URIs and embed URLs', () => {
     expect(parseSpotifyPlaylistUrl('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc')).toBe('37i9dQZF1DXcBWIGoYBM5M')
+    expect(parseSpotifyPlaylistUrl('https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M')).toBe('37i9dQZF1DXcBWIGoYBM5M')
     expect(parseSpotifyPlaylistUrl('spotify:playlist:37i9dQZF1DXcBWIGoYBM5M')).toBe('37i9dQZF1DXcBWIGoYBM5M')
+  })
+
+  it('accepts Spotify track links, URIs and embed URLs', () => {
+    expect(parseSpotifyTrackUrl('https://open.spotify.com/track/4HCOHRCSQelz2GPX8iTamO?si=abc')).toBe('4HCOHRCSQelz2GPX8iTamO')
+    expect(parseSpotifyTrackUrl('https://open.spotify.com/embed/track/4HCOHRCSQelz2GPX8iTamO')).toBe('4HCOHRCSQelz2GPX8iTamO')
+    expect(parseSpotifyTrackUrl('spotify:track:4HCOHRCSQelz2GPX8iTamO')).toBe('4HCOHRCSQelz2GPX8iTamO')
   })
 
   it('rejects foreign Spotify URLs and malformed ids', () => {
     expect(parseSpotifyPlaylistUrl('https://evil.example/playlist/37i9dQZF1DXcBWIGoYBM5M')).toBeNull()
     expect(parseSpotifyPlaylistUrl('https://open.spotify.com/playlist/short')).toBeNull()
     expect(parseSpotifyPlaylistUrl('javascript:alert(1)')).toBeNull()
+    expect(parseSpotifyTrackUrl('https://open.spotify.com/album/37i9dQZF1DXcBWIGoYBM5M')).toBeNull()
+  })
+
+  it('normalizes saved embed references', () => {
+    expect(parseSpotifyEmbedRef({ kind: 'track', id: '4HCOHRCSQelz2GPX8iTamO' })).toEqual({ kind: 'track', id: '4HCOHRCSQelz2GPX8iTamO' })
+    expect(parseSpotifyEmbedRef({ kind: 'playlist', id: '37i9dQZF1DXcBWIGoYBM5M' })).toEqual({ kind: 'playlist', id: '37i9dQZF1DXcBWIGoYBM5M' })
+    expect(parseSpotifyEmbedRef({ kind: 'album', id: '37i9dQZF1DXcBWIGoYBM5M' })).toBeNull()
+    expect(parseSpotifyEmbedRef({ kind: 'playlist', id: 'javascript:alert(1)' })).toBeNull()
+    expect(parseSpotifyEmbedRef('playlist')).toBeNull()
   })
 
   it('accepts Yandex playlist links', () => {

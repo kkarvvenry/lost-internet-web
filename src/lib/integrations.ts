@@ -8,6 +8,11 @@ export type IntegrationTrack = {
   url?: string
 }
 
+export type SpotifyEmbedRef = {
+  kind: 'playlist' | 'track'
+  id: string
+}
+
 const SPOTIFY_ID = /^[A-Za-z0-9]{22}$/
 const YANDEX_HOSTS = ['music.yandex.ru', 'music.yandex.com', 'music.yandex.kz', 'music.yandex.by']
 
@@ -19,19 +24,35 @@ function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' ? value as Record<string, unknown> : null
 }
 
-export function parseSpotifyPlaylistUrl(raw: string): string | null {
-  const value = raw.trim()
-  const uri = value.match(/^spotify:playlist:([A-Za-z0-9]{22})$/)
-  if (uri) return uri[1]
+function spotifyIdFromUrl(raw: string, segment: 'playlist' | 'track'): string | null {
   try {
-    const url = new URL(value)
+    const url = new URL(raw.trim())
     const host = url.hostname.toLowerCase().replace(/^www\./, '')
     if (host !== 'open.spotify.com') return null
-    const match = url.pathname.match(/^\/playlist\/([A-Za-z0-9]{22})\/?$/)
+    const match = url.pathname.match(new RegExp(`^/(?:embed/)?${segment}/([A-Za-z0-9]{22})/?$`))
     return match && SPOTIFY_ID.test(match[1]) ? match[1] : null
   } catch {
     return null
   }
+}
+
+export function parseSpotifyPlaylistUrl(raw: string): string | null {
+  const uri = raw.trim().match(/^spotify:playlist:([A-Za-z0-9]{22})$/)
+  if (uri) return uri[1]
+  return spotifyIdFromUrl(raw, 'playlist')
+}
+
+export function parseSpotifyTrackUrl(raw: string): string | null {
+  const uri = raw.trim().match(/^spotify:track:([A-Za-z0-9]{22})$/)
+  if (uri) return uri[1]
+  return spotifyIdFromUrl(raw, 'track')
+}
+
+export function parseSpotifyEmbedRef(value: unknown): SpotifyEmbedRef | null {
+  const raw = record(value)
+  if (!raw || (raw.kind !== 'playlist' && raw.kind !== 'track')) return null
+  const id = typeof raw.id === 'string' && SPOTIFY_ID.test(raw.id) ? raw.id : null
+  return id ? { kind: raw.kind, id } : null
 }
 
 export function parseYandexPlaylistUrl(raw: string): { uid: string; kind: string } | null {

@@ -147,6 +147,8 @@ export const UI_RU: Record<string, string> = {
   'No local matches found.': 'Совпадений в локальном архиве нет.',
   ' tracks added to playlist.': ' треков добавлено в плейлист.',
   'SPOTIFY PLAYER': 'SPOTIFY-ПЛЕЕР',
+  PLAY: 'ИГРАТЬ',
+  TRACK: 'ТРЕК',
   'FULL TRACKS PLAY ONLINE. AUDIO IS NOT SAVED TO THE ARCHIVE.': 'ПОЛНЫЕ ТРЕКИ ИГРАЮТ ОНЛАЙН. АУДИО НЕ СОХРАНЯЕТСЯ В АРХИВЕ.',
   'OPEN IN SPOTIFY': 'ОТКРЫТЬ В SPOTIFY',
 

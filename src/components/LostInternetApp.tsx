@@ -4,7 +4,7 @@ import { VIRTUALIZE_THRESHOLD, tableWindow } from '../lib/table'
 import { translate, type Language } from '../lib/i18n'
 import { PROVIDERS, buildSearchQuery, buildSearchUrl, isProviderId, normalizeServiceUrl, sanitizeLinks, type ProviderId, type TrackLinks } from '../lib/links'
 import { matchScore } from '../lib/match'
-import { parseSpotifyPlaylistUrl, type IntegrationProvider, type IntegrationTrack } from '../lib/integrations'
+import { parseSpotifyEmbedRef, parseSpotifyPlaylistUrl, parseSpotifyTrackUrl, type IntegrationProvider, type IntegrationTrack, type SpotifyEmbedRef } from '../lib/integrations'
 import { sanitizeAccountData, sanitizeSettings, type Account, type AccountTrackRef } from '../lib/account'
 
 type SpotifyLinkStatus = {
@@ -89,6 +89,7 @@ const STORE_META = 'meta'
 const KEY_SETTINGS = 'settings'
 const KEY_PLAYLISTS = 'playlists'
 const KEY_LAST_TRACK = 'lastTrack'
+const KEY_SPOTIFY_EMBED = 'spotifyEmbed'
 
 const DEFAULT_SETTINGS: Settings = {
   volume: 0.72,
@@ -419,7 +420,7 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
   const [spotifyLink, setSpotifyLink] = useState<SpotifyLinkStatus | null>(null)
   const [spotifyBusy, setSpotifyBusy] = useState(false)
   const [importVia, setImportVia] = useState<'account' | 'server' | 'embed' | null>(null)
-  const [spotifyEmbedId, setSpotifyEmbedId] = useState<string | null>(null)
+  const [spotifyEmbed, setSpotifyEmbed] = useState<SpotifyEmbedRef | null>(null)
   const [openMenu, setOpenMenu] = useState<MenuKind | null>(null)
   const [status, setStatus] = useState('Ready. Drop into the archive.')
   const [toast, setToast] = useState('')
@@ -648,11 +649,13 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
       const savedSettings = meta.find(m => m.key === KEY_SETTINGS)?.value
       const savedPlaylists = meta.find(m => m.key === KEY_PLAYLISTS)?.value
       const lastTrack = meta.find(m => m.key === KEY_LAST_TRACK)?.value
+      const savedEmbed = meta.find(m => m.key === KEY_SPOTIFY_EMBED)?.value
       if (savedSettings) setSettings(normalizeSettings(savedSettings))
       if (Array.isArray(savedPlaylists) && savedPlaylists.length) {
         setPlaylists(savedPlaylists)
         setSelectedPlaylistId(savedPlaylists[0].id)
       }
+      setSpotifyEmbed(parseSpotifyEmbedRef(savedEmbed))
       const stored = await dbGetAll<any>(STORE_TRACKS)
       const hydrated: Track[] = stored.map(t => ({
         ...t,
@@ -709,10 +712,11 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
     const writes = [
       dbPut(STORE_META, { key: KEY_SETTINGS, value: settings }),
       dbPut(STORE_META, { key: KEY_PLAYLISTS, value: playlists }),
+      dbPut(STORE_META, { key: KEY_SPOTIFY_EMBED, value: spotifyEmbed }),
     ]
     if (currentId) writes.push(dbPut(STORE_META, { key: KEY_LAST_TRACK, value: currentId }))
     void Promise.all(writes).catch(() => warnStorage())
-  }, [ready, settings, playlists, currentId])
+  }, [ready, settings, playlists, currentId, spotifyEmbed])
 
   useEffect(() => {
     if (!toast) return
@@ -1818,7 +1822,7 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
     setImportError('')
     setImportResults([])
     setImportVia(null)
-    setSpotifyEmbedId(null)
+    setSpotifyEmbed(null)
     try {
       const response = await fetch('/api/integrations/playlist', {
         method: 'POST',
@@ -1836,7 +1840,8 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
       const list = Array.isArray(data.tracks) ? data.tracks : []
       setImportResults(list)
       setImportVia(data.via ?? null)
-      setSpotifyEmbedId(importProvider === 'spotify' ? parseSpotifyPlaylistUrl(url) : null)
+      const playlistId = importProvider === 'spotify' ? parseSpotifyPlaylistUrl(url) : null
+      setSpotifyEmbed(playlistId ? { kind: 'playlist', id: playlistId } : null)
       if (!list.length) setImportError(tr('No tracks found in this playlist.'))
     } catch {
       setImportError(tr('Import service is unreachable.'))
@@ -2443,8 +2448,8 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
           <div className="li-import__head">
             <span>{tr('// IMPORT PLAYLIST')}</span>
             <div className="li-segmented">
-              <button className={importProvider === 'spotify' ? 'is-active' : ''} aria-pressed={importProvider === 'spotify'} onClick={() => { setImportProvider('spotify'); setSpotifyEmbedId(null) }}>SPOTIFY</button>
-              <button className={importProvider === 'yandex' ? 'is-active' : ''} aria-pressed={importProvider === 'yandex'} onClick={() => { setImportProvider('yandex'); setSpotifyEmbedId(null) }}>YANDEX</button>
+              <button className={importProvider === 'spotify' ? 'is-active' : ''} aria-pressed={importProvider === 'spotify'} onClick={() => { setImportProvider('spotify'); setSpotifyEmbed(null) }}>SPOTIFY</button>
+              <button className={importProvider === 'yandex' ? 'is-active' : ''} aria-pressed={importProvider === 'yandex'} onClick={() => { setImportProvider('yandex'); setSpotifyEmbed(null) }}>YANDEX</button>
             </div>
           </div>
           <div className="li-import__tools">
@@ -2481,16 +2486,16 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
               {importVia === 'embed' && <span className="li-import__via">{tr('PUBLIC SPOTIFY')}</span>}
             </div>
           )}
-          {importProvider === 'spotify' && spotifyEmbedId && (
+          {importProvider === 'spotify' && spotifyEmbed && (
             <div className="li-import__player">
               <div className="li-import__player-head">
-                <span>{tr('SPOTIFY PLAYER')}</span>
-                <a href={`https://open.spotify.com/playlist/${spotifyEmbedId}`} target="_blank" rel="noopener noreferrer">{tr('OPEN IN SPOTIFY')}</a>
+                <span>{tr('SPOTIFY PLAYER')} / {spotifyEmbed.kind === 'track' ? tr('TRACK') : tr('PLAYLIST')}</span>
+                <a href={`https://open.spotify.com/${spotifyEmbed.kind}/${spotifyEmbed.id}`} target="_blank" rel="noopener noreferrer">{tr('OPEN IN SPOTIFY')}</a>
               </div>
               <iframe
                 title={tr('SPOTIFY PLAYER')}
-                src={`https://open.spotify.com/embed/playlist/${spotifyEmbedId}`}
-                height="152"
+                src={`https://open.spotify.com/embed/${spotifyEmbed.kind}/${spotifyEmbed.id}`}
+                height={spotifyEmbed.kind === 'track' ? 152 : 352}
                 frameBorder="0"
                 allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
                 loading="lazy"
@@ -2503,6 +2508,7 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
             <div className="li-import__list">
               {importResults.slice(0, 100).map((item, i) => {
                 const matched = findLocalMatch(item)
+                const trackId = item.url ? parseSpotifyTrackUrl(item.url) : null
                 return (
                   <div className="li-import__row" key={`${item.title}-${i}`}>
                     <span>{String(i + 1).padStart(2, '0')}</span>
@@ -2510,7 +2516,12 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
                     <span title={item.artist}>{item.artist}</span>
                     <span>{item.duration ? fmt(item.duration) : '--:--'}</span>
                     <span className={matched ? 'is-matched' : ''}>{matched ? tr('MATCHED') : tr('NO LOCAL FILE')}</span>
-                    {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer">{tr('OPEN')}</a>}
+                    <span className="li-import__actions">
+                      {trackId && (
+                        <button className="li-btn li-btn--tiny" onClick={() => setSpotifyEmbed({ kind: 'track', id: trackId })}>{tr('PLAY')}</button>
+                      )}
+                      {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer">{tr('OPEN')}</a>}
+                    </span>
                   </div>
                 )
               })}

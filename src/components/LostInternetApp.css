@@ -1126,6 +1126,15 @@ html[data-theme='light'] ::selection {
   letter-spacing: 1px;
 }
 
+.li-import__row span.li-import__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
 .li-network__search {
   flex: 1;
   min-width: 0;
