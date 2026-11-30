@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fetchSpotifyEmbedTracks, fetchSpotifyOEmbedTrack, mapSpotifyPage, mapSpotifyTrack, mapYandexPlaylist, parseSpotifyEmbedRef, parseSpotifyPlaylistUrl, parseSpotifyTrackUrl, parseYandexPlaylistUrl, sanitizeImportSession } from './integrations'
+import { fetchSpotifyEmbedTracks, fetchSpotifyOEmbedTrack, mapSpotifyPage, mapSpotifyTrack, mapYandexPlaylist, parseEmbedRef, parseSpotifyEmbedRef, parseSpotifyPlaylistUrl, parseSpotifyTrackUrl, parseYandexPlaylistUrl, parseYandexTrackUrl, sanitizeImportSession } from './integrations'
 
 describe('playlist URL parsing', () => {
   it('accepts Spotify playlist links, URIs and embed URLs', () => {
@@ -29,14 +29,27 @@ describe('playlist URL parsing', () => {
     expect(parseSpotifyEmbedRef('playlist')).toBeNull()
   })
 
+  it('parses generic embed refs for Spotify and Yandex', () => {
+    expect(parseEmbedRef({ kind: 'track', id: '4HCOHRCSQelz2GPX8iTamO' })).toEqual({ provider: 'spotify', kind: 'track', id: '4HCOHRCSQelz2GPX8iTamO' })
+    expect(parseEmbedRef({ provider: 'yandex', kind: 'playlist', id: '2132', owner: 'music-blog' })).toEqual({ provider: 'yandex', kind: 'playlist', id: '2132', owner: 'music-blog', albumId: undefined })
+    expect(parseEmbedRef({ provider: 'yandex', kind: 'track', id: '456', albumId: '123' })).toEqual({ provider: 'yandex', kind: 'track', id: '456', owner: undefined, albumId: '123' })
+    expect(parseEmbedRef({ provider: 'yandex', kind: 'playlist', id: '2132' })).toBeNull()
+  })
+
   it('accepts Yandex playlist links', () => {
     expect(parseYandexPlaylistUrl('https://music.yandex.ru/users/12345/playlists/678')).toEqual({ uid: '12345', kind: '678' })
     expect(parseYandexPlaylistUrl('https://music.yandex.com/users/foo/playlists/bar')).toEqual({ uid: 'foo', kind: 'bar' })
     expect(parseYandexPlaylistUrl('https://music.yandex.ru/playlists/678')).toEqual({ uid: 'me', kind: '678' })
   })
 
+  it('accepts Yandex track links', () => {
+    expect(parseYandexTrackUrl('https://music.yandex.ru/album/123/track/456')).toEqual({ albumId: '123', trackId: '456' })
+    expect(parseYandexTrackUrl('https://music.yandex.com/album/abc/track/def/')).toEqual({ albumId: 'abc', trackId: 'def' })
+  })
+
   it('rejects foreign Yandex URLs', () => {
     expect(parseYandexPlaylistUrl('https://music.example.com/users/1/playlists/2')).toBeNull()
+    expect(parseYandexTrackUrl('https://music.example.com/album/1/track/2')).toBeNull()
   })
 })
 
@@ -151,7 +164,7 @@ describe('playlist response mapping', () => {
   it('maps Yandex tracks and ignores empty entries', () => {
     const tracks = mapYandexPlaylist({
       tracks: [
-        { title: 'Песня', artists: [{ name: 'Исполнитель' }], album: { title: 'Альбом' }, durationMs: 200000 },
+        { id: 456, title: 'Песня', artists: [{ name: 'Исполнитель' }], album: { id: 123, title: 'Альбом' }, durationMs: 200000 },
         {},
       ],
     })
@@ -160,7 +173,7 @@ describe('playlist response mapping', () => {
       artist: 'Исполнитель',
       album: 'Альбом',
       duration: 200,
-      url: undefined,
+      url: 'https://music.yandex.ru/album/123/track/456',
     }])
   })
 })

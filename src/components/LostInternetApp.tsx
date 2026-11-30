@@ -4,7 +4,7 @@ import { VIRTUALIZE_THRESHOLD, tableWindow } from '../lib/table'
 import { translate, type Language } from '../lib/i18n'
 import { PROVIDERS, buildSearchQuery, buildSearchUrl, isProviderId, normalizeServiceUrl, sanitizeLinks, type ProviderId, type TrackLinks } from '../lib/links'
 import { matchScore } from '../lib/match'
-import { parseSpotifyEmbedRef, parseSpotifyPlaylistUrl, parseSpotifyTrackUrl, sanitizeImportSession, type IntegrationProvider, type IntegrationTrack, type SpotifyEmbedRef } from '../lib/integrations'
+import { parseEmbedRef, parseSpotifyPlaylistUrl, parseSpotifyTrackUrl, parseYandexPlaylistUrl, parseYandexTrackUrl, sanitizeImportSession, type EmbedRef, type IntegrationProvider, type IntegrationTrack } from '../lib/integrations'
 import { sanitizeAccountData, sanitizeSettings, type Account, type AccountTrackRef } from '../lib/account'
 
 type SpotifyLinkStatus = {
@@ -89,7 +89,7 @@ const STORE_META = 'meta'
 const KEY_SETTINGS = 'settings'
 const KEY_PLAYLISTS = 'playlists'
 const KEY_LAST_TRACK = 'lastTrack'
-const KEY_SPOTIFY_EMBED = 'spotifyEmbed'
+const KEY_SPOTIFY_EMBED = 'embedRef'
 const KEY_IMPORT_SESSION = 'importSession'
 
 const DEFAULT_SETTINGS: Settings = {
@@ -422,7 +422,7 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
   const [spotifyLink, setSpotifyLink] = useState<SpotifyLinkStatus | null>(null)
   const [spotifyBusy, setSpotifyBusy] = useState(false)
   const [importVia, setImportVia] = useState<'account' | 'server' | 'embed' | null>(null)
-  const [spotifyEmbed, setSpotifyEmbed] = useState<SpotifyEmbedRef | null>(null)
+  const [embedRef, setEmbedRef] = useState<EmbedRef | null>(null)
   const [openMenu, setOpenMenu] = useState<MenuKind | null>(null)
   const [status, setStatus] = useState('Ready. Drop into the archive.')
   const [toast, setToast] = useState('')
@@ -599,7 +599,7 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
     setImportQuery('')
     setImportVia(null)
     setImportError('')
-    setSpotifyEmbed(null)
+    setEmbedRef(null)
   }
   async function persistTrack(track: Track) {
     if (!tracksRef.current.some(x => x.id === track.id)) return
@@ -666,7 +666,7 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
         setPlaylists(savedPlaylists)
         setSelectedPlaylistId(savedPlaylists[0].id)
       }
-      setSpotifyEmbed(parseSpotifyEmbedRef(savedEmbed))
+      setEmbedRef(parseEmbedRef(savedEmbed))
       const importSession = sanitizeImportSession(savedImport)
       if (importSession) {
         setImportProvider(importSession.provider)
@@ -729,12 +729,12 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
     const writes = [
       dbPut(STORE_META, { key: KEY_SETTINGS, value: settings }),
       dbPut(STORE_META, { key: KEY_PLAYLISTS, value: playlists }),
-      dbPut(STORE_META, { key: KEY_SPOTIFY_EMBED, value: spotifyEmbed }),
+      dbPut(STORE_META, { key: KEY_SPOTIFY_EMBED, value: embedRef }),
       dbPut(STORE_META, { key: KEY_IMPORT_SESSION, value: importResults.length ? { provider: importProvider, via: importVia, tracks: importResults } : null }),
     ]
     if (currentId) writes.push(dbPut(STORE_META, { key: KEY_LAST_TRACK, value: currentId }))
     void Promise.all(writes).catch(() => warnStorage())
-  }, [ready, settings, playlists, currentId, spotifyEmbed, importProvider, importVia, importResults])
+  }, [ready, settings, playlists, currentId, embedRef, importProvider, importVia, importResults])
 
   useEffect(() => {
     if (!toast) return
@@ -1841,7 +1841,7 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
     setImportResults([])
     setImportQuery('')
     setImportVia(null)
-    setSpotifyEmbed(null)
+    setEmbedRef(null)
     try {
       const response = await fetch('/api/integrations/playlist', {
         method: 'POST',
@@ -1849,7 +1849,7 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
         body: JSON.stringify({ provider: importProvider, url }),
       })
       const data = (await response.json().catch(() => ({}))) as {
-        tracks?: IntegrationTrack[]; error?: string; via?: 'account' | 'server' | 'embed'
+        tracks?: IntegrationTrack[]; error?: string; via?: 'account' | 'server' | 'embed'; embed?: unknown
       }
       if (!response.ok) {
         setImportError(data.error ?? `HTTP ${response.status}`)
@@ -1859,14 +1859,20 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
       const list = Array.isArray(data.tracks) ? data.tracks : []
       setImportResults(list)
       setImportVia(data.via ?? null)
-      if (importProvider === 'spotify') {
+      const embed = parseEmbedRef(data.embed)
+      if (embed) {
+        setEmbedRef(embed)
+      } else if (importProvider === 'spotify') {
         const playlistId = parseSpotifyPlaylistUrl(url)
         const trackId = playlistId ? null : parseSpotifyTrackUrl(url)
-        setSpotifyEmbed(playlistId ? { kind: 'playlist', id: playlistId } : trackId ? { kind: 'track', id: trackId } : null)
+        setEmbedRef(playlistId ? { provider: 'spotify', kind: 'playlist', id: playlistId } : trackId ? { provider: 'spotify', kind: 'track', id: trackId } : null)
       } else {
-        setSpotifyEmbed(null)
+        const playlist = parseYandexPlaylistUrl(url)
+        const track = playlist ? null : parseYandexTrackUrl(url)
+        setEmbedRef(playlist ? { provider: 'yandex', kind: 'playlist', id: playlist.kind, owner: playlist.uid } : track ? { provider: 'yandex', kind: 'track', id: track.trackId, albumId: track.albumId } : null)
       }
-      if (!list.length) setImportError(tr('No tracks found in this playlist.'))
+      if (!list.length && !embed && !(importProvider === 'yandex')) setImportError(tr('No tracks found in this playlist.'))
+      if (!list.length && importProvider === 'yandex' && !data.error) setImportError(tr('Metadata import needs Yandex token. Embed player is available.'))
     } catch {
       setImportError(tr('Import service is unreachable.'))
     } finally {
@@ -2472,8 +2478,8 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
           <div className="li-import__head">
             <span>{tr('// IMPORT PLAYLIST')}</span>
             <div className="li-segmented">
-              <button className={importProvider === 'spotify' ? 'is-active' : ''} aria-pressed={importProvider === 'spotify'} onClick={() => { setImportProvider('spotify'); setSpotifyEmbed(null) }}>SPOTIFY</button>
-              <button className={importProvider === 'yandex' ? 'is-active' : ''} aria-pressed={importProvider === 'yandex'} onClick={() => { setImportProvider('yandex'); setSpotifyEmbed(null) }}>YANDEX</button>
+              <button className={importProvider === 'spotify' ? 'is-active' : ''} aria-pressed={importProvider === 'spotify'} onClick={() => { setImportProvider('spotify'); setEmbedRef(null) }}>SPOTIFY</button>
+              <button className={importProvider === 'yandex' ? 'is-active' : ''} aria-pressed={importProvider === 'yandex'} onClick={() => { setImportProvider('yandex'); setEmbedRef(null) }}>YANDEX</button>
             </div>
             {Boolean(importResults.length) && (
               <button className="li-btn li-btn--tiny" onClick={clearImportSession}>{tr('CLEAR')}</button>
@@ -2508,28 +2514,50 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
               ) : (
                 <button className="li-linkbtn" disabled={spotifyBusy} onClick={() => { void connectSpotify() }}>{tr('LINK SPOTIFY')}</button>
               )}
-              {importVia === 'account' && <span className="li-import__via">{tr('PERSONAL SPOTIFY')}</span>}
-              {importVia === 'server' && <span className="li-import__via">{tr('SERVER SPOTIFY')}</span>}
-              {importVia === 'embed' && <span className="li-import__via">{tr('PUBLIC SPOTIFY')}</span>}
             </div>
           )}
-          {importProvider === 'spotify' && spotifyEmbed && (
-            <div className="li-import__player">
-              <div className="li-import__player-head">
-                <span>{tr('SPOTIFY PLAYER')} / {spotifyEmbed.kind === 'track' ? tr('TRACK') : tr('PLAYLIST')}</span>
-                <a href={`https://open.spotify.com/${spotifyEmbed.kind}/${spotifyEmbed.id}`} target="_blank" rel="noopener noreferrer">{tr('OPEN IN SPOTIFY')}</a>
+          {importVia && (
+            <div className="li-import__spotify">
+              {importVia === 'account' && <span className="li-import__via">{tr(importProvider === 'yandex' ? 'YANDEX TOKEN' : 'PERSONAL SPOTIFY')}</span>}
+              {importVia === 'server' && <span className="li-import__via">{tr(importProvider === 'yandex' ? 'YANDEX TOKEN' : 'SERVER SPOTIFY')}</span>}
+              {importVia === 'embed' && <span className="li-import__via">{tr(importProvider === 'yandex' ? 'PUBLIC YANDEX' : 'PUBLIC SPOTIFY')}</span>}
+            </div>
+          )}
+          {embedRef && embedRef.provider === importProvider && (() => {
+            const isSpotify = embedRef.provider === 'spotify'
+            const src = isSpotify
+              ? `https://open.spotify.com/embed/${embedRef.kind}/${embedRef.id}`
+              : embedRef.kind === 'playlist'
+                ? `https://music.yandex.ru/iframe/#playlist/${embedRef.owner}/${embedRef.id}`
+                : `https://music.yandex.ru/iframe/#track/${embedRef.id}/${embedRef.albumId}`
+            const openUrl = isSpotify
+              ? `https://open.spotify.com/${embedRef.kind}/${embedRef.id}`
+              : embedRef.kind === 'playlist'
+                ? (embedRef.owner === 'me' ? `https://music.yandex.ru/playlists/${embedRef.id}` : `https://music.yandex.ru/users/${embedRef.owner}/playlists/${embedRef.id}`)
+                : `https://music.yandex.ru/album/${embedRef.albumId}/track/${embedRef.id}`
+            const label = isSpotify ? tr('SPOTIFY PLAYER') : tr('YANDEX PLAYER')
+            const openLabel = isSpotify ? tr('OPEN IN SPOTIFY') : tr('OPEN IN YANDEX')
+            const note = isSpotify
+              ? tr('FULL TRACKS PLAY ONLINE. AUDIO IS NOT SAVED TO THE ARCHIVE. PLAYBACK MAY DEPEND ON SPOTIFY REGION/ACCOUNT.')
+              : tr('FULL TRACKS PLAY ONLINE. AUDIO IS NOT SAVED TO THE ARCHIVE. PLAYBACK MAY DEPEND ON YANDEX REGION/ACCOUNT.')
+            return (
+              <div className="li-import__player">
+                <div className="li-import__player-head">
+                  <span>{label} / {embedRef.kind === 'track' ? tr('TRACK') : tr('PLAYLIST')}</span>
+                  <a href={openUrl} target="_blank" rel="noopener noreferrer">{openLabel}</a>
+                </div>
+                <iframe
+                  title={label}
+                  src={src}
+                  height={embedRef.kind === 'track' ? 152 : 352}
+                  frameBorder="0"
+                  allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                  loading="lazy"
+                />
+                <p className="li-import__player-note">{note}</p>
               </div>
-              <iframe
-                title={tr('SPOTIFY PLAYER')}
-                src={`https://open.spotify.com/embed/${spotifyEmbed.kind}/${spotifyEmbed.id}`}
-                height={spotifyEmbed.kind === 'track' ? 152 : 352}
-                frameBorder="0"
-                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                loading="lazy"
-              />
-              <p className="li-import__player-note">{tr('FULL TRACKS PLAY ONLINE. AUDIO IS NOT SAVED TO THE ARCHIVE. PLAYBACK MAY DEPEND ON SPOTIFY REGION/ACCOUNT.')}</p>
-            </div>
-          )}
+            )
+          })()}
           {importError && <p className="li-import__error">{importError}</p>}
           {Boolean(importResults.length) && (() => {
             const q = importQuery.trim().toLowerCase()
@@ -2555,8 +2583,12 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
                   {filtered.slice(0, 100).map((item, i) => {
                     const matched = findLocalMatch(item)
                     const matchedTrack = matched ? tracks.find(t => t.id === matched) : null
-                    const trackId = item.url ? parseSpotifyTrackUrl(item.url) : null
-                    const active = spotifyEmbed?.kind === 'track' && trackId === spotifyEmbed.id
+                    const spotifyTrackId = item.url ? parseSpotifyTrackUrl(item.url) : null
+                    const yandexTrack = !spotifyTrackId && item.url ? parseYandexTrackUrl(item.url) : null
+                    const rowEmbed: EmbedRef | null = spotifyTrackId
+                      ? { provider: 'spotify', kind: 'track', id: spotifyTrackId }
+                      : yandexTrack ? { provider: 'yandex', kind: 'track', id: yandexTrack.trackId, albumId: yandexTrack.albumId } : null
+                    const active = Boolean(rowEmbed && embedRef?.provider === rowEmbed.provider && embedRef?.kind === 'track' && embedRef.id === rowEmbed.id)
                     return (
                       <div className={`li-import__row${active ? ' is-active' : ''}`} key={`${item.title}-${i}-${item.url ?? ''}`}>
                         <span>{String(i + 1).padStart(2, '0')}</span>
@@ -2565,8 +2597,8 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
                         <span>{item.duration ? fmt(item.duration) : '--:--'}</span>
                         <span className={matched ? 'is-matched' : ''} title={matchedTrack ? `${matchedTrack.name} — ${matchedTrack.artist}` : undefined}>{matched ? tr('MATCHED') : tr('NO LOCAL FILE')}</span>
                         <span className="li-import__actions">
-                          {trackId && (
-                            <button className={`li-btn li-btn--tiny${active ? ' is-active' : ''}`} aria-pressed={active} onClick={() => setSpotifyEmbed({ kind: 'track', id: trackId })}>{tr('PLAY')}</button>
+                          {rowEmbed && (
+                            <button className={`li-btn li-btn--tiny${active ? ' is-active' : ''}`} aria-pressed={active} onClick={() => setEmbedRef(rowEmbed)}>{tr('PLAY')}</button>
                           )}
                           {matched && (
                             <button className="li-btn li-btn--tiny" onClick={() => playTrack(matched)} title={matchedTrack ? `${matchedTrack.name} — ${matchedTrack.artist}` : undefined}>{tr('LOCAL')}</button>

@@ -1,4 +1,4 @@
-import { fetchSpotifyEmbedTracks, fetchSpotifyOEmbedTrack, mapSpotifyPage, mapSpotifyTrack, mapYandexPlaylist, parseSpotifyPlaylistUrl, parseSpotifyTrackUrl, parseYandexPlaylistUrl, type IntegrationTrack } from './lib/integrations'
+import { fetchSpotifyEmbedTracks, fetchSpotifyOEmbedTrack, mapSpotifyPage, mapSpotifyTrack, mapYandexPlaylist, parseSpotifyPlaylistUrl, parseSpotifyTrackUrl, parseYandexPlaylistUrl, parseYandexTrackUrl, type EmbedRef, type IntegrationTrack } from './lib/integrations'
 import { pkceChallenge, randomVerifier, spotifyAuthorizeUrl } from './lib/spotify'
 import {
   ACCOUNT_COOKIE,
@@ -589,18 +589,39 @@ export default {
           }
         }
 
-        if (!env.YANDEX_MUSIC_TOKEN) return json({ error: 'yandex token is not configured' }, 503)
-        const parsed = parseYandexPlaylistUrl(link)
-        if (!parsed) return json({ error: 'invalid Yandex playlist URL' }, 400)
+        const playlist = parseYandexPlaylistUrl(link)
+        const track = playlist ? null : parseYandexTrackUrl(link)
+        if (!playlist && !track) return json({ error: 'invalid Yandex playlist or track URL' }, 400)
         const limited = await enforceIntegrationLimit(request, env)
         if (limited) return limited
+
+        const embed: EmbedRef = playlist
+          ? { provider: 'yandex', kind: 'playlist', id: playlist.kind, owner: playlist.uid }
+          : { provider: 'yandex', kind: 'track', id: track!.trackId, albumId: track!.albumId }
+
+        if (!env.YANDEX_MUSIC_TOKEN) {
+          return json({ provider, tracks: [], count: 0, via: 'embed', kind: embed.kind, embed })
+        }
+
+        if (track) {
+          const response = await fetch(
+            `https://api.music.yandex.net/tracks/${encodeURIComponent(track.trackId)}:${encodeURIComponent(track.albumId)}`,
+            { headers: { Authorization: `OAuth ${env.YANDEX_MUSIC_TOKEN}`, 'X-Yandex-Music-Client': 'YandexMusicAPI' } },
+          )
+          if (!response.ok) return json({ provider, tracks: [], count: 0, via: 'embed', kind: 'track', embed, error: 'yandex request failed', status: response.status }, 502)
+          const data = await response.json().catch(() => null)
+          const list = Array.isArray((data as any)?.result) ? (data as any).result : (Array.isArray(data) ? data : [])
+          const tracks = mapYandexPlaylist({ tracks: list })
+          return json({ provider, tracks, count: tracks.length, via: 'account', kind: 'track', embed })
+        }
+
         const response = await fetch(
-          `https://api.music.yandex.net/users/${encodeURIComponent(parsed.uid)}/playlists/${encodeURIComponent(parsed.kind)}`,
+          `https://api.music.yandex.net/users/${encodeURIComponent(playlist!.uid)}/playlists/${encodeURIComponent(playlist!.kind)}`,
           { headers: { Authorization: `OAuth ${env.YANDEX_MUSIC_TOKEN}`, 'X-Yandex-Music-Client': 'YandexMusicAPI' } },
         )
-        if (!response.ok) return json({ error: 'yandex request failed', status: response.status }, 502)
+        if (!response.ok) return json({ provider, tracks: [], count: 0, via: 'embed', kind: 'playlist', embed, error: 'yandex request failed', status: response.status }, 502)
         const tracks = mapYandexPlaylist(await response.json())
-        return json({ provider, tracks, count: tracks.length })
+        return json({ provider, tracks, count: tracks.length, via: 'account', kind: 'playlist', embed })
       }
 
       const likeMatch = url.pathname.match(/^\/api\/catalog\/([^/]+)\/like$/)

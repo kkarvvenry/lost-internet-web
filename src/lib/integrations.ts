@@ -13,6 +13,14 @@ export type SpotifyEmbedRef = {
   id: string
 }
 
+export type EmbedRef = {
+  provider: IntegrationProvider
+  kind: 'playlist' | 'track'
+  id: string
+  owner?: string
+  albumId?: string
+}
+
 const SPOTIFY_ID = /^[A-Za-z0-9]{22}$/
 const YANDEX_HOSTS = ['music.yandex.ru', 'music.yandex.com', 'music.yandex.kz', 'music.yandex.by']
 
@@ -49,10 +57,28 @@ export function parseSpotifyTrackUrl(raw: string): string | null {
 }
 
 export function parseSpotifyEmbedRef(value: unknown): SpotifyEmbedRef | null {
+  const embed = parseEmbedRef(value)
+  return embed?.provider === 'spotify' ? { kind: embed.kind, id: embed.id } : null
+}
+
+export function parseEmbedRef(value: unknown): EmbedRef | null {
   const raw = record(value)
   if (!raw || (raw.kind !== 'playlist' && raw.kind !== 'track')) return null
-  const id = typeof raw.id === 'string' && SPOTIFY_ID.test(raw.id) ? raw.id : null
-  return id ? { kind: raw.kind, id } : null
+  const provider = raw.provider === 'spotify' || raw.provider === 'yandex'
+    ? raw.provider
+    : (typeof raw.id === 'string' && SPOTIFY_ID.test(raw.id) ? 'spotify' : null)
+  if (!provider) return null
+  if (provider === 'spotify') {
+    const id = typeof raw.id === 'string' && SPOTIFY_ID.test(raw.id) ? raw.id : null
+    return id ? { provider, kind: raw.kind, id } : null
+  }
+  const id = text(raw.id, 120)
+  if (!id) return null
+  const owner = text(raw.owner, 120) || undefined
+  const albumId = text(raw.albumId, 120) || undefined
+  if (raw.kind === 'playlist' && !owner) return null
+  if (raw.kind === 'track' && !albumId) return null
+  return { provider, kind: raw.kind, id, owner, albumId }
 }
 
 export type IntegrationVia = 'account' | 'server' | 'embed' | null
@@ -64,6 +90,11 @@ export type ImportSession = {
 }
 
 const SPOTIFY_WEB_URL = /^https:\/\/open\.spotify\.com\/(?:embed\/)?(?:track|playlist)\/[A-Za-z0-9]{22}(?:\?[^#]*)?(?:#.*)?$/
+const YANDEX_WEB_URL = /^https:\/\/music\.yandex\.(?:ru|com|kz|by)\/(?:album\/[A-Za-z0-9_-]+\/track\/[A-Za-z0-9_-]+|users\/[A-Za-z0-9_-]+\/playlists\/[A-Za-z0-9_-]+|playlists\/[A-Za-z0-9_-]+)\/?(?:\?[^#]*)?(?:#.*)?$/
+
+function safeIntegrationUrl(value: string): string | undefined {
+  return SPOTIFY_WEB_URL.test(value) || YANDEX_WEB_URL.test(value) ? value : undefined
+}
 
 export function sanitizeIntegrationTracks(value: unknown): IntegrationTrack[] {
   if (!Array.isArray(value)) return []
@@ -79,7 +110,7 @@ export function sanitizeIntegrationTracks(value: unknown): IntegrationTrack[] {
       artist: text(raw.artist, 120),
       album: text(raw.album, 120),
       duration: Math.max(0, Math.min(86400, Math.round(Number(raw.duration) || 0))),
-      url: SPOTIFY_WEB_URL.test(url) ? url : undefined,
+      url: safeIntegrationUrl(url),
     })
   }
   return tracks
@@ -104,6 +135,19 @@ export function parseYandexPlaylistUrl(raw: string): { uid: string; kind: string
     if (full) return { uid: full[1], kind: full[2] }
     const short = url.pathname.match(/^\/playlists\/([A-Za-z0-9_-]+)\/?$/)
     if (short) return { uid: 'me', kind: short[1] }
+    return null
+  } catch {
+    return null
+  }
+}
+
+export function parseYandexTrackUrl(raw: string): { albumId: string; trackId: string } | null {
+  try {
+    const url = new URL(raw.trim())
+    const host = url.hostname.toLowerCase().replace(/^www\./, '')
+    if (!YANDEX_HOSTS.includes(host)) return null
+    const match = url.pathname.match(/^\/album\/([A-Za-z0-9_-]+)\/track\/([A-Za-z0-9_-]+)\/?$/)
+    if (match) return { albumId: match[1], trackId: match[2] }
     return null
   } catch {
     return null
@@ -212,13 +256,15 @@ export function mapYandexPlaylist(json: unknown): IntegrationTrack[] {
     const artists = Array.isArray(raw.artists)
       ? raw.artists.map(a => text(record(a)?.name, 80)).filter(Boolean)
       : []
-    const album = record(raw.album)
+    const album = record(raw.album) ?? record(Array.isArray(raw.albums) ? raw.albums[0] : null)
+    const trackId = text(raw.id, 40) || text(raw.realId, 40)
+    const albumId = text(album?.id, 40)
     tracks.push({
       title,
       artist: artists.join(', ') || 'unknown artist',
       album: text(album?.title, 120),
       duration: Math.max(0, Math.round(Number(raw.durationMs ?? 0) / 1000)),
-      url: undefined,
+      url: trackId && albumId ? `https://music.yandex.ru/album/${albumId}/track/${trackId}` : undefined,
     })
   }
   return tracks
