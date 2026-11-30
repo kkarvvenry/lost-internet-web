@@ -90,7 +90,7 @@ export type ImportSession = {
 }
 
 const SPOTIFY_WEB_URL = /^https:\/\/open\.spotify\.com\/(?:embed\/)?(?:track|playlist)\/[A-Za-z0-9]{22}(?:\?[^#]*)?(?:#.*)?$/
-const YANDEX_WEB_URL = /^https:\/\/music\.yandex\.(?:ru|com|kz|by)\/(?:album\/[A-Za-z0-9_-]+\/track\/[A-Za-z0-9_-]+|users\/[A-Za-z0-9_-]+\/playlists\/[A-Za-z0-9_-]+|playlists\/[A-Za-z0-9_-]+)\/?(?:\?[^#]*)?(?:#.*)?$/
+const YANDEX_WEB_URL = /^https:\/\/music\.yandex\.(?:ru|com|kz|by)\/(?:album\/[A-Za-z0-9_.-]+\/track\/[A-Za-z0-9_.-]+|users\/[A-Za-z0-9_.-]+\/playlists\/[A-Za-z0-9_.-]+|playlists\/[A-Za-z0-9_.-]+)\/?(?:\?[^#]*)?(?:#.*)?$/
 
 function safeIntegrationUrl(value: string): string | undefined {
   return SPOTIFY_WEB_URL.test(value) || YANDEX_WEB_URL.test(value) ? value : undefined
@@ -131,9 +131,9 @@ export function parseYandexPlaylistUrl(raw: string): { uid: string; kind: string
     const url = new URL(raw.trim())
     const host = url.hostname.toLowerCase().replace(/^www\./, '')
     if (!YANDEX_HOSTS.includes(host)) return null
-    const full = url.pathname.match(/^\/users\/([A-Za-z0-9_-]+)\/playlists\/([A-Za-z0-9_-]+)\/?$/)
+    const full = url.pathname.match(/^\/users\/([A-Za-z0-9_.-]+)\/playlists\/([A-Za-z0-9_.-]+)\/?$/)
     if (full) return { uid: full[1], kind: full[2] }
-    const short = url.pathname.match(/^\/playlists\/([A-Za-z0-9_-]+)\/?$/)
+    const short = url.pathname.match(/^\/playlists\/([A-Za-z0-9_.-]+)\/?$/)
     if (short) return { uid: 'me', kind: short[1] }
     return null
   } catch {
@@ -146,7 +146,7 @@ export function parseYandexTrackUrl(raw: string): { albumId: string; trackId: st
     const url = new URL(raw.trim())
     const host = url.hostname.toLowerCase().replace(/^www\./, '')
     if (!YANDEX_HOSTS.includes(host)) return null
-    const match = url.pathname.match(/^\/album\/([A-Za-z0-9_-]+)\/track\/([A-Za-z0-9_-]+)\/?$/)
+    const match = url.pathname.match(/^\/album\/([A-Za-z0-9_.-]+)\/track\/([A-Za-z0-9_.-]+)\/?$/)
     if (match) return { albumId: match[1], trackId: match[2] }
     return null
   } catch {

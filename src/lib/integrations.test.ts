@@ -40,6 +40,7 @@ describe('playlist URL parsing', () => {
     expect(parseYandexPlaylistUrl('https://music.yandex.ru/users/12345/playlists/678')).toEqual({ uid: '12345', kind: '678' })
     expect(parseYandexPlaylistUrl('https://music.yandex.com/users/foo/playlists/bar')).toEqual({ uid: 'foo', kind: 'bar' })
     expect(parseYandexPlaylistUrl('https://music.yandex.ru/playlists/678')).toEqual({ uid: 'me', kind: '678' })
+    expect(parseYandexPlaylistUrl('https://music.yandex.ru/playlists/lk.c6097189-cf78-418e-ba11-04a0bffde180')).toEqual({ uid: 'me', kind: 'lk.c6097189-cf78-418e-ba11-04a0bffde180' })
   })
 
   it('accepts Yandex track links', () => {
