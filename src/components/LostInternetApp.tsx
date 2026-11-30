@@ -2527,7 +2527,7 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
                 allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
                 loading="lazy"
               />
-              <p className="li-import__player-note">{tr('FULL TRACKS PLAY ONLINE. AUDIO IS NOT SAVED TO THE ARCHIVE.')}</p>
+              <p className="li-import__player-note">{tr('FULL TRACKS PLAY ONLINE. AUDIO IS NOT SAVED TO THE ARCHIVE. PLAYBACK MAY DEPEND ON SPOTIFY REGION/ACCOUNT.')}</p>
             </div>
           )}
           {importError && <p className="li-import__error">{importError}</p>}
@@ -2554,6 +2554,7 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
                 <div className="li-import__list">
                   {filtered.slice(0, 100).map((item, i) => {
                     const matched = findLocalMatch(item)
+                    const matchedTrack = matched ? tracks.find(t => t.id === matched) : null
                     const trackId = item.url ? parseSpotifyTrackUrl(item.url) : null
                     const active = spotifyEmbed?.kind === 'track' && trackId === spotifyEmbed.id
                     return (
@@ -2562,10 +2563,13 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
                         <span title={item.title}>{item.title}</span>
                         <span title={item.artist}>{item.artist}</span>
                         <span>{item.duration ? fmt(item.duration) : '--:--'}</span>
-                        <span className={matched ? 'is-matched' : ''}>{matched ? tr('MATCHED') : tr('NO LOCAL FILE')}</span>
+                        <span className={matched ? 'is-matched' : ''} title={matchedTrack ? `${matchedTrack.name} — ${matchedTrack.artist}` : undefined}>{matched ? tr('MATCHED') : tr('NO LOCAL FILE')}</span>
                         <span className="li-import__actions">
                           {trackId && (
                             <button className={`li-btn li-btn--tiny${active ? ' is-active' : ''}`} aria-pressed={active} onClick={() => setSpotifyEmbed({ kind: 'track', id: trackId })}>{tr('PLAY')}</button>
+                          )}
+                          {matched && (
+                            <button className="li-btn li-btn--tiny" onClick={() => playTrack(matched)} title={matchedTrack ? `${matchedTrack.name} — ${matchedTrack.artist}` : undefined}>{tr('LOCAL')}</button>
                           )}
                           {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer">{tr('OPEN')}</a>}
                         </span>

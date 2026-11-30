@@ -143,6 +143,7 @@ export const UI_RU: Record<string, string> = {
   'IMPORTING...': 'ИМПОРТ...',
   'ADD MATCHED': 'ДОБАВИТЬ СОВПАДЕНИЯ',
   MATCHED: 'НАЙДЕН',
+  LOCAL: 'ЛОКАЛЬНО',
   'NO LOCAL FILE': 'НЕТ ЛОКАЛЬНОГО ФАЙЛА',
   'No tracks found in this playlist.': 'В этом плейлисте нет треков.',
   'Import service is unreachable.': 'Сервис импорта недоступен.',
@@ -152,7 +153,7 @@ export const UI_RU: Record<string, string> = {
   'SPOTIFY PLAYER': 'SPOTIFY-ПЛЕЕР',
   PLAY: 'ИГРАТЬ',
   TRACK: 'ТРЕК',
-  'FULL TRACKS PLAY ONLINE. AUDIO IS NOT SAVED TO THE ARCHIVE.': 'ПОЛНЫЕ ТРЕКИ ИГРАЮТ ОНЛАЙН. АУДИО НЕ СОХРАНЯЕТСЯ В АРХИВЕ.',
+  'FULL TRACKS PLAY ONLINE. AUDIO IS NOT SAVED TO THE ARCHIVE. PLAYBACK MAY DEPEND ON SPOTIFY REGION/ACCOUNT.': 'ПОЛНЫЕ ТРЕКИ ИГРАЮТ ОНЛАЙН. АУДИО НЕ СОХРАНЯЕТСЯ В АРХИВЕ. ДОСТУПНОСТЬ МОЖЕТ ЗАВИСЕТЬ ОТ РЕГИОНА/АККАУНТА SPOTIFY.',
   'OPEN IN SPOTIFY': 'ОТКРЫТЬ В SPOTIFY',
 
   // public index
