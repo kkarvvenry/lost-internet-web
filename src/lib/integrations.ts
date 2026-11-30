@@ -244,8 +244,15 @@ export async function fetchSpotifyEmbedTracks(playlistId: string): Promise<Integ
 export function mapYandexPlaylist(json: unknown): IntegrationTrack[] {
   const root = record(json)
   if (!root) return []
-  const playlist = record(root.playlist)
-  const rawTracks = Array.isArray(root.tracks) ? root.tracks : (Array.isArray(playlist?.tracks) ? playlist.tracks : [])
+  const result = record(root.result)
+  const playlist = record(root.playlist) ?? record(result?.playlist) ?? result
+  const rawTracks = Array.isArray(root.tracks)
+    ? root.tracks
+    : Array.isArray(playlist?.tracks)
+      ? playlist.tracks
+      : Array.isArray(result?.tracks)
+        ? result.tracks
+        : []
   const tracks: IntegrationTrack[] = []
   for (const item of rawTracks) {
     const wrapper = record(item)

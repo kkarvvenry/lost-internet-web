@@ -162,7 +162,7 @@ describe('playlist response mapping', () => {
     }
   })
 
-  it('maps Yandex tracks and ignores empty entries', () => {
+  it('maps Yandex tracks from result wrapper and ignores empty entries', () => {
     const tracks = mapYandexPlaylist({
       tracks: [
         { id: 456, title: 'Песня', artists: [{ name: 'Исполнитель' }], album: { id: 123, title: 'Альбом' }, durationMs: 200000 },
@@ -176,5 +176,10 @@ describe('playlist response mapping', () => {
       duration: 200,
       url: 'https://music.yandex.ru/album/123/track/456',
     }])
+
+    const fromResult = mapYandexPlaylist({
+      result: { tracks: [{ id: 1, title: 'A', artists: [{ name: 'B' }], album: { id: 2, title: 'C' }, durationMs: 1000 }] },
+    })
+    expect(fromResult[0]?.title).toBe('A')
   })
 })

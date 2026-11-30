@@ -599,29 +599,55 @@ export default {
           ? { provider: 'yandex', kind: 'playlist', id: playlist.kind, owner: playlist.uid }
           : { provider: 'yandex', kind: 'track', id: track!.trackId, albumId: track!.albumId }
 
-        if (!env.YANDEX_MUSIC_TOKEN) {
-          return json({ provider, tracks: [], count: 0, via: 'embed', kind: embed.kind, embed })
-        }
+        const headers: Record<string, string> = { 'X-Yandex-Music-Client': 'YandexMusicAPI' }
+        if (env.YANDEX_MUSIC_TOKEN) headers.Authorization = `OAuth ${env.YANDEX_MUSIC_TOKEN}`
 
         if (track) {
-          const response = await fetch(
+          let response = await fetch(
             `https://api.music.yandex.net/tracks/${encodeURIComponent(track.trackId)}:${encodeURIComponent(track.albumId)}`,
-            { headers: { Authorization: `OAuth ${env.YANDEX_MUSIC_TOKEN}`, 'X-Yandex-Music-Client': 'YandexMusicAPI' } },
+            { headers },
           )
-          if (!response.ok) return json({ provider, tracks: [], count: 0, via: 'embed', kind: 'track', embed, error: 'yandex request failed', status: response.status }, 502)
-          const data = await response.json().catch(() => null)
-          const list = Array.isArray((data as any)?.result) ? (data as any).result : (Array.isArray(data) ? data : [])
-          const tracks = mapYandexPlaylist({ tracks: list })
-          return json({ provider, tracks, count: tracks.length, via: 'account', kind: 'track', embed })
+          let usedToken = Boolean(env.YANDEX_MUSIC_TOKEN)
+          if (!response.ok && usedToken && [401, 403, 451].includes(response.status)) {
+            response = await fetch(
+              `https://api.music.yandex.net/tracks/${encodeURIComponent(track.trackId)}:${encodeURIComponent(track.albumId)}`,
+              { headers: { 'X-Yandex-Music-Client': 'YandexMusicAPI' } },
+            )
+            usedToken = false
+          }
+          if (response.ok) {
+            const data = await response.json().catch(() => null)
+            const list = Array.isArray((data as any)?.result) ? (data as any).result : (Array.isArray(data) ? data : [])
+            const tracks = mapYandexPlaylist({ tracks: list })
+            return json({ provider, tracks, count: tracks.length, via: usedToken ? 'account' : 'embed', kind: 'track', embed })
+          }
+          if (!env.YANDEX_MUSIC_TOKEN) return json({ provider, tracks: [], count: 0, via: 'embed', kind: 'track', embed })
+          return json({ provider, tracks: [], count: 0, via: 'embed', kind: 'track', embed, error: 'yandex request failed', status: response.status }, 502)
         }
 
-        const response = await fetch(
-          `https://api.music.yandex.net/users/${encodeURIComponent(playlist!.uid)}/playlists/${encodeURIComponent(playlist!.kind)}`,
-          { headers: { Authorization: `OAuth ${env.YANDEX_MUSIC_TOKEN}`, 'X-Yandex-Music-Client': 'YandexMusicAPI' } },
-        )
-        if (!response.ok) return json({ provider, tracks: [], count: 0, via: 'embed', kind: 'playlist', embed, error: 'yandex request failed', status: response.status }, 502)
-        const tracks = mapYandexPlaylist(await response.json())
-        return json({ provider, tracks, count: tracks.length, via: 'account', kind: 'playlist', embed })
+        const candidates = playlist!.uid === 'me'
+          ? [`https://api.music.yandex.net/playlist/${encodeURIComponent(playlist!.kind)}`]
+          : [
+            `https://api.music.yandex.net/users/${encodeURIComponent(playlist!.uid)}/playlists/${encodeURIComponent(playlist!.kind)}`,
+            `https://api.music.yandex.net/playlist/${encodeURIComponent(playlist!.kind)}`,
+          ]
+        let response: Response | null = null
+        let usedToken = Boolean(env.YANDEX_MUSIC_TOKEN)
+        for (const endpoint of candidates) {
+          response = await fetch(endpoint, { headers })
+          if (!response.ok && usedToken && [401, 403, 451].includes(response.status)) {
+            const publicHeaders = { 'X-Yandex-Music-Client': 'YandexMusicAPI' }
+            const retry = await fetch(endpoint, { headers: publicHeaders })
+            if (retry.ok || retry.status !== 404) { response = retry; usedToken = false }
+          }
+          if (response.ok || response.status !== 404) break
+        }
+        if (response?.ok) {
+          const tracks = mapYandexPlaylist(await response.json())
+          return json({ provider, tracks, count: tracks.length, via: usedToken ? 'account' : 'embed', kind: 'playlist', embed })
+        }
+        if (!env.YANDEX_MUSIC_TOKEN) return json({ provider, tracks: [], count: 0, via: 'embed', kind: 'playlist', embed })
+        return json({ provider, tracks: [], count: 0, via: 'embed', kind: 'playlist', embed, error: 'yandex request failed', status: response?.status ?? 502 }, 502)
       }
 
       const likeMatch = url.pathname.match(/^\/api\/catalog\/([^/]+)\/like$/)
