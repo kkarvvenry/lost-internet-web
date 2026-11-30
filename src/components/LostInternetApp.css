@@ -1094,8 +1094,17 @@ html[data-theme='light'] ::selection {
   line-height: 1.4;
 }
 
-.li-import__list {
+.li-import__summary {
+  display: flex;
+  gap: 12px;
   margin-top: 7px;
+  color: var(--li-silver);
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+.li-import__list {
+  margin-top: 4px;
   border: 1px solid var(--li-border);
   max-height: 220px;
   overflow: auto;
@@ -1113,6 +1122,11 @@ html[data-theme='light'] ::selection {
 
 .li-import__row:last-child {
   border-bottom: 0;
+}
+
+.li-import__row.is-active {
+  background: var(--li-panel);
+  color: var(--li-white);
 }
 
 .li-import__row span:not(:first-child) {
@@ -1137,6 +1151,12 @@ html[data-theme='light'] ::selection {
   overflow: visible;
   text-overflow: clip;
   white-space: nowrap;
+}
+
+.li-import__row .li-btn--tiny.is-active {
+  background: var(--li-blue);
+  color: var(--li-white);
+  border-color: var(--li-blue);
 }
 
 .li-network__search {
