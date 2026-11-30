@@ -136,6 +136,7 @@ export const UI_RU: Record<string, string> = {
   // playlist import
   '// IMPORT PLAYLIST': '// ИМПОРТ ПЛЕЙЛИСТА',
   'Playlist URL': 'Ссылка на плейлист',
+  'Playlist or track URL': 'Ссылка на плейлист или трек',
   IMPORT: 'ИМПОРТ',
   'IMPORTING...': 'ИМПОРТ...',
   'ADD MATCHED': 'ДОБАВИТЬ СОВПАДЕНИЯ',

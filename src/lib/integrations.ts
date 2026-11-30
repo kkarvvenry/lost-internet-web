@@ -110,6 +110,25 @@ export function parseYandexPlaylistUrl(raw: string): { uid: string; kind: string
   }
 }
 
+export function mapSpotifyTrack(json: unknown): IntegrationTrack | null {
+  const raw = record(json)
+  if (!raw) return null
+  const title = text(raw.name)
+  if (!title) return null
+  const artists = Array.isArray(raw.artists)
+    ? raw.artists.map(a => text(record(a)?.name, 80)).filter(Boolean)
+    : []
+  const album = record(raw.album)
+  const urls = record(raw.external_urls)
+  return {
+    title,
+    artist: artists.join(', ') || 'unknown artist',
+    album: text(album?.name, 120),
+    duration: Math.max(0, Math.round(Number(raw.duration_ms ?? 0) / 1000)),
+    url: text(urls?.spotify, 300) || undefined,
+  }
+}
+
 export function mapSpotifyPage(json: unknown): { next: string | null; tracks: IntegrationTrack[] } {
   const root = record(json)
   if (!root) return { next: null, tracks: [] }
@@ -117,24 +136,22 @@ export function mapSpotifyPage(json: unknown): { next: string | null; tracks: In
   const tracks: IntegrationTrack[] = []
   for (const item of items) {
     const wrapper = record(item)
-    const raw = record(wrapper?.track)
-    if (!raw) continue
-    const title = text(raw.name)
-    if (!title) continue
-    const artists = Array.isArray(raw.artists)
-      ? raw.artists.map(a => text(record(a)?.name, 80)).filter(Boolean)
-      : []
-    const album = record(raw.album)
-    const urls = record(raw.external_urls)
-    tracks.push({
-      title,
-      artist: artists.join(', ') || 'unknown artist',
-      album: text(album?.name, 120),
-      duration: Math.max(0, Math.round(Number(raw.duration_ms ?? 0) / 1000)),
-      url: text(urls?.spotify, 300) || undefined,
-    })
+    const track = mapSpotifyTrack(wrapper?.track)
+    if (track) tracks.push(track)
   }
   return { next: typeof root.next === 'string' ? root.next : null, tracks }
+}
+
+export async function fetchSpotifyOEmbedTrack(trackId: string): Promise<IntegrationTrack | null> {
+  const trackUrl = `https://open.spotify.com/track/${trackId}`
+  const response = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(trackUrl)}`, {
+    headers: { 'User-Agent': 'Mozilla/5.0' },
+  })
+  if (!response.ok) return null
+  const data = record(await response.json().catch(() => null))
+  const title = text(data?.title, 180)
+  if (!title) return null
+  return { title, artist: 'unknown artist', album: '', duration: 0, url: trackUrl }
 }
 
 type SpotifyEmbedTrack = {

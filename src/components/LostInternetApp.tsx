@@ -1856,8 +1856,13 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
       const list = Array.isArray(data.tracks) ? data.tracks : []
       setImportResults(list)
       setImportVia(data.via ?? null)
-      const playlistId = importProvider === 'spotify' ? parseSpotifyPlaylistUrl(url) : null
-      setSpotifyEmbed(playlistId ? { kind: 'playlist', id: playlistId } : null)
+      if (importProvider === 'spotify') {
+        const playlistId = parseSpotifyPlaylistUrl(url)
+        const trackId = playlistId ? null : parseSpotifyTrackUrl(url)
+        setSpotifyEmbed(playlistId ? { kind: 'playlist', id: playlistId } : trackId ? { kind: 'track', id: trackId } : null)
+      } else {
+        setSpotifyEmbed(null)
+      }
       if (!list.length) setImportError(tr('No tracks found in this playlist.'))
     } catch {
       setImportError(tr('Import service is unreachable.'))
@@ -2476,8 +2481,8 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
               className="li-input"
               type="url"
               inputMode="url"
-              aria-label={tr('Playlist URL')}
-              placeholder={importProvider === 'spotify' ? 'https://open.spotify.com/playlist/...' : 'https://music.yandex.ru/users/.../playlists/...'}
+              aria-label={tr(importProvider === 'spotify' ? 'Playlist or track URL' : 'Playlist URL')}
+              placeholder={importProvider === 'spotify' ? 'https://open.spotify.com/playlist/... or /track/...' : 'https://music.yandex.ru/users/.../playlists/...'}
               value={importUrl}
               onChange={e => setImportUrl(e.target.value)}
             />

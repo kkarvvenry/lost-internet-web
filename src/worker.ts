@@ -1,4 +1,4 @@
-import { fetchSpotifyEmbedTracks, mapSpotifyPage, mapYandexPlaylist, parseSpotifyPlaylistUrl, parseYandexPlaylistUrl, type IntegrationTrack } from './lib/integrations'
+import { fetchSpotifyEmbedTracks, fetchSpotifyOEmbedTrack, mapSpotifyPage, mapSpotifyTrack, mapYandexPlaylist, parseSpotifyPlaylistUrl, parseSpotifyTrackUrl, parseYandexPlaylistUrl, type IntegrationTrack } from './lib/integrations'
 import { pkceChallenge, randomVerifier, spotifyAuthorizeUrl } from './lib/spotify'
 import {
   ACCOUNT_COOKIE,
@@ -514,7 +514,8 @@ export default {
 
         if (provider === 'spotify') {
           const playlistId = parseSpotifyPlaylistUrl(link)
-          if (!playlistId) return json({ error: 'invalid Spotify playlist URL' }, 400)
+          const trackId = playlistId ? null : parseSpotifyTrackUrl(link)
+          if (!playlistId && !trackId) return json({ error: 'invalid Spotify playlist or track URL' }, 400)
           const account = await accountFromRequest(request, env)
           const linked = account
             ? await env.lost_internet_catalog.prepare(
@@ -537,6 +538,24 @@ export default {
           const limited = await enforceIntegrationLimit(request, env)
           if (limited) return limited
 
+          if (trackId) {
+            if (token) {
+              const response = await fetch(`https://api.spotify.com/v1/tracks/${trackId}`, {
+                headers: { Authorization: `Bearer ${token}` },
+              })
+              if (response.ok) {
+                const track = mapSpotifyTrack(await response.json())
+                if (track) return json({ provider, tracks: [track], count: 1, via, kind: 'track' })
+              } else {
+                const detail = await response.text().catch(() => '')
+                console.error({ event: 'spotify_track_failed', status: response.status, detail: detail.slice(0, 300) })
+              }
+            }
+            const track = await fetchSpotifyOEmbedTrack(trackId).catch(() => null)
+            if (track) return json({ provider, tracks: [track], count: 1, via: 'embed', kind: 'track' })
+            return json({ error: 'spotify track is unavailable' }, 502)
+          }
+
           if (token) {
             const tracks: IntegrationTrack[] = []
             let next: string | null = `https://api.spotify.com/v1/playlists/${playlistId}/tracks?limit=100&fields=next,items(track(name,artists(name),album(name),duration_ms,external_urls(spotify)))`
@@ -553,13 +572,13 @@ export default {
               tracks.push(...mapped.tracks)
               next = mapped.next
             }
-            if (complete) return json({ provider, tracks, count: tracks.length, via })
+            if (complete) return json({ provider, tracks, count: tracks.length, via, kind: 'playlist' })
           }
 
           try {
-            const tracks = await fetchSpotifyEmbedTracks(playlistId)
+            const tracks = await fetchSpotifyEmbedTracks(playlistId as string)
             if (!tracks.length) throw new Error('embed returned no tracks')
-            return json({ provider, tracks, count: tracks.length, via: 'embed' })
+            return json({ provider, tracks, count: tracks.length, via: 'embed', kind: 'playlist' })
           } catch (error) {
             console.error({ event: 'spotify_embed_failed', error: String(error) })
             return json({

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fetchSpotifyEmbedTracks, mapSpotifyPage, mapYandexPlaylist, parseSpotifyEmbedRef, parseSpotifyPlaylistUrl, parseSpotifyTrackUrl, parseYandexPlaylistUrl, sanitizeImportSession } from './integrations'
+import { fetchSpotifyEmbedTracks, fetchSpotifyOEmbedTrack, mapSpotifyPage, mapSpotifyTrack, mapYandexPlaylist, parseSpotifyEmbedRef, parseSpotifyPlaylistUrl, parseSpotifyTrackUrl, parseYandexPlaylistUrl, sanitizeImportSession } from './integrations'
 
 describe('playlist URL parsing', () => {
   it('accepts Spotify playlist links, URIs and embed URLs', () => {
@@ -67,6 +67,40 @@ describe('import session sanitization', () => {
 })
 
 describe('playlist response mapping', () => {
+  it('maps a single Spotify track', () => {
+    expect(mapSpotifyTrack({
+      name: 'Song',
+      artists: [{ name: 'Artist' }],
+      album: { name: 'Album' },
+      duration_ms: 185000,
+      external_urls: { spotify: 'https://open.spotify.com/track/xyz' },
+    })).toEqual({
+      title: 'Song',
+      artist: 'Artist',
+      album: 'Album',
+      duration: 185,
+      url: 'https://open.spotify.com/track/xyz',
+    })
+  })
+
+  it('falls back to oEmbed for a Spotify track when API metadata is unavailable', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({
+      title: 'Song',
+      author_name: 'Artist',
+    }), { status: 200 }))
+    try {
+      expect(await fetchSpotifyOEmbedTrack('4HCOHRCSQelz2GPX8iTamO')).toEqual({
+        title: 'Song',
+        artist: 'unknown artist',
+        album: '',
+        duration: 0,
+        url: 'https://open.spotify.com/track/4HCOHRCSQelz2GPX8iTamO',
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('maps a Spotify page and keeps the next cursor', () => {
     const result = mapSpotifyPage({
       next: 'https://api.spotify.com/v1/playlists/abc/tracks?offset=100',
