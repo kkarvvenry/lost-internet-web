@@ -408,6 +408,7 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
   const [importProvider, setImportProvider] = useState<IntegrationProvider>('spotify')
   const [importUrl, setImportUrl] = useState('')
   const [importResults, setImportResults] = useState<IntegrationTrack[]>([])
+  const [importQuery, setImportQuery] = useState('')
   const [importBusy, setImportBusy] = useState(false)
   const [importError, setImportError] = useState('')
   const [account, setAccount] = useState<Account | null>(null)
@@ -595,6 +596,7 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
 
   function clearImportSession() {
     setImportResults([])
+    setImportQuery('')
     setImportVia(null)
     setImportError('')
     setSpotifyEmbed(null)
@@ -1837,6 +1839,7 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
     setImportBusy(true)
     setImportError('')
     setImportResults([])
+    setImportQuery('')
     setImportVia(null)
     setSpotifyEmbed(null)
     try {
@@ -2528,36 +2531,52 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
             </div>
           )}
           {importError && <p className="li-import__error">{importError}</p>}
-          {Boolean(importResults.length) && (
-            <>
-              <div className="li-import__summary">
-                <span>{importResults.length} {tr('ENTRIES')}</span>
-                <span>{importResults.filter(item => findLocalMatch(item)).length} {tr('MATCHED')}</span>
-              </div>
-              <div className="li-import__list">
-                {importResults.slice(0, 100).map((item, i) => {
-                  const matched = findLocalMatch(item)
-                  const trackId = item.url ? parseSpotifyTrackUrl(item.url) : null
-                  const active = spotifyEmbed?.kind === 'track' && trackId === spotifyEmbed.id
-                  return (
-                    <div className={`li-import__row${active ? ' is-active' : ''}`} key={`${item.title}-${i}`}>
-                      <span>{String(i + 1).padStart(2, '0')}</span>
-                      <span title={item.title}>{item.title}</span>
-                      <span title={item.artist}>{item.artist}</span>
-                      <span>{item.duration ? fmt(item.duration) : '--:--'}</span>
-                      <span className={matched ? 'is-matched' : ''}>{matched ? tr('MATCHED') : tr('NO LOCAL FILE')}</span>
-                      <span className="li-import__actions">
-                        {trackId && (
-                          <button className={`li-btn li-btn--tiny${active ? ' is-active' : ''}`} aria-pressed={active} onClick={() => setSpotifyEmbed({ kind: 'track', id: trackId })}>{tr('PLAY')}</button>
-                        )}
-                        {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer">{tr('OPEN')}</a>}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-            </>
-          )}
+          {Boolean(importResults.length) && (() => {
+            const q = importQuery.trim().toLowerCase()
+            const filtered = q
+              ? importResults.filter(item => `${item.title} ${item.artist} ${item.album}`.toLowerCase().includes(q))
+              : importResults
+            return (
+              <>
+                <div className="li-import__summary">
+                  <span>{importResults.length} {tr('ENTRIES')}</span>
+                  <span>{importResults.filter(item => findLocalMatch(item)).length} {tr('MATCHED')}</span>
+                  {q && <span>{filtered.length} / {importResults.length}</span>}
+                </div>
+                <input
+                  className="li-input li-import__filter"
+                  type="search"
+                  value={importQuery}
+                  onChange={e => setImportQuery(e.target.value)}
+                  placeholder={tr('Filter imported tracks')}
+                  aria-label={tr('Filter imported tracks')}
+                />
+                <div className="li-import__list">
+                  {filtered.slice(0, 100).map((item, i) => {
+                    const matched = findLocalMatch(item)
+                    const trackId = item.url ? parseSpotifyTrackUrl(item.url) : null
+                    const active = spotifyEmbed?.kind === 'track' && trackId === spotifyEmbed.id
+                    return (
+                      <div className={`li-import__row${active ? ' is-active' : ''}`} key={`${item.title}-${i}-${item.url ?? ''}`}>
+                        <span>{String(i + 1).padStart(2, '0')}</span>
+                        <span title={item.title}>{item.title}</span>
+                        <span title={item.artist}>{item.artist}</span>
+                        <span>{item.duration ? fmt(item.duration) : '--:--'}</span>
+                        <span className={matched ? 'is-matched' : ''}>{matched ? tr('MATCHED') : tr('NO LOCAL FILE')}</span>
+                        <span className="li-import__actions">
+                          {trackId && (
+                            <button className={`li-btn li-btn--tiny${active ? ' is-active' : ''}`} aria-pressed={active} onClick={() => setSpotifyEmbed({ kind: 'track', id: trackId })}>{tr('PLAY')}</button>
+                          )}
+                          {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer">{tr('OPEN')}</a>}
+                        </span>
+                      </div>
+                    )
+                  })}
+                  {!filtered.length && <div className="li-import__empty">{tr('No results found.')}</div>}
+                </div>
+              </>
+            )
+          })()}
         </section>
         <p className="li-network__note">{tr("Metadata only. Audio files stay on each user's device. Publish a local track with PUB, then anyone can see it here.")}</p>
         <div className="li-network__list">

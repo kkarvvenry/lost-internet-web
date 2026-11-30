@@ -137,6 +137,8 @@ export const UI_RU: Record<string, string> = {
   '// IMPORT PLAYLIST': '// ИМПОРТ ПЛЕЙЛИСТА',
   'Playlist URL': 'Ссылка на плейлист',
   'Playlist or track URL': 'Ссылка на плейлист или трек',
+  'Filter imported tracks': 'Фильтр импортированных треков',
+  'No results found.': 'Ничего не найдено.',
   IMPORT: 'ИМПОРТ',
   'IMPORTING...': 'ИМПОРТ...',
   'ADD MATCHED': 'ДОБАВИТЬ СОВПАДЕНИЯ',

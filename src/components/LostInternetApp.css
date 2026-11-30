@@ -1103,11 +1103,22 @@ html[data-theme='light'] ::selection {
   letter-spacing: 1px;
 }
 
+.li-import__filter {
+  margin-top: 6px;
+  width: 100%;
+}
+
 .li-import__list {
   margin-top: 4px;
   border: 1px solid var(--li-border);
   max-height: 220px;
   overflow: auto;
+}
+
+.li-import__empty {
+  padding: 8px 6px;
+  color: var(--li-silver);
+  font-size: 11px;
 }
 
 .li-import__row {
