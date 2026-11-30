@@ -1,4 +1,4 @@
-const CACHE = 'lost-internet-v13'
+const CACHE = 'lost-internet-v14'
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg']
 
 self.addEventListener('install', (event) => {

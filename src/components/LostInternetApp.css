@@ -1004,6 +1004,10 @@ html[data-theme='light'] ::selection {
   margin-left: auto;
 }
 
+.li-import__head .li-btn--tiny {
+  margin-left: 6px;
+}
+
 .li-import__tools {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;

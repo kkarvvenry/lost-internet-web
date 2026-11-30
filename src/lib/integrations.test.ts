@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fetchSpotifyEmbedTracks, mapSpotifyPage, mapYandexPlaylist, parseSpotifyEmbedRef, parseSpotifyPlaylistUrl, parseSpotifyTrackUrl, parseYandexPlaylistUrl } from './integrations'
+import { fetchSpotifyEmbedTracks, mapSpotifyPage, mapYandexPlaylist, parseSpotifyEmbedRef, parseSpotifyPlaylistUrl, parseSpotifyTrackUrl, parseYandexPlaylistUrl, sanitizeImportSession } from './integrations'
 
 describe('playlist URL parsing', () => {
   it('accepts Spotify playlist links, URIs and embed URLs', () => {
@@ -37,6 +37,32 @@ describe('playlist URL parsing', () => {
 
   it('rejects foreign Yandex URLs', () => {
     expect(parseYandexPlaylistUrl('https://music.example.com/users/1/playlists/2')).toBeNull()
+  })
+})
+
+describe('import session sanitization', () => {
+  it('restores a valid import session and drops unsafe fields', () => {
+    expect(sanitizeImportSession({
+      provider: 'spotify',
+      via: 'embed',
+      tracks: [
+        { title: ' Song ', artist: ' Artist ', album: ' Album ', duration: 12.6, url: 'https://open.spotify.com/track/4HCOHRCSQelz2GPX8iTamO' },
+        { title: 'Bad', artist: 'X', album: 'Y', duration: 10, url: 'javascript:alert(1)' },
+        { title: '', artist: 'X', album: 'Y', duration: 10, url: 'https://open.spotify.com/track/4HCOHRCSQelz2GPX8iTamO' },
+      ],
+    })).toEqual({
+      provider: 'spotify',
+      via: 'embed',
+      tracks: [
+        { title: 'Song', artist: 'Artist', album: 'Album', duration: 13, url: 'https://open.spotify.com/track/4HCOHRCSQelz2GPX8iTamO' },
+        { title: 'Bad', artist: 'X', album: 'Y', duration: 10, url: undefined },
+      ],
+    })
+  })
+
+  it('rejects unknown providers and empty sessions', () => {
+    expect(sanitizeImportSession({ provider: 'soundcloud', via: 'embed', tracks: [] })).toBeNull()
+    expect(sanitizeImportSession({ provider: 'spotify', via: null, tracks: [] })).toBeNull()
   })
 })
 

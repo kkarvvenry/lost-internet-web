@@ -55,6 +55,46 @@ export function parseSpotifyEmbedRef(value: unknown): SpotifyEmbedRef | null {
   return id ? { kind: raw.kind, id } : null
 }
 
+export type IntegrationVia = 'account' | 'server' | 'embed' | null
+
+export type ImportSession = {
+  provider: IntegrationProvider
+  via: IntegrationVia
+  tracks: IntegrationTrack[]
+}
+
+const SPOTIFY_WEB_URL = /^https:\/\/open\.spotify\.com\/(?:embed\/)?(?:track|playlist)\/[A-Za-z0-9]{22}(?:\?[^#]*)?(?:#.*)?$/
+
+export function sanitizeIntegrationTracks(value: unknown): IntegrationTrack[] {
+  if (!Array.isArray(value)) return []
+  const tracks: IntegrationTrack[] = []
+  for (const item of value.slice(0, 100)) {
+    const raw = record(item)
+    if (!raw) continue
+    const title = text(raw.title, 180)
+    if (!title) continue
+    const url = text(raw.url, 300)
+    tracks.push({
+      title,
+      artist: text(raw.artist, 120),
+      album: text(raw.album, 120),
+      duration: Math.max(0, Math.min(86400, Math.round(Number(raw.duration) || 0))),
+      url: SPOTIFY_WEB_URL.test(url) ? url : undefined,
+    })
+  }
+  return tracks
+}
+
+export function sanitizeImportSession(value: unknown): ImportSession | null {
+  const raw = record(value)
+  if (!raw) return null
+  const provider = raw.provider === 'spotify' || raw.provider === 'yandex' ? raw.provider : null
+  if (!provider) return null
+  const via = raw.via === 'account' || raw.via === 'server' || raw.via === 'embed' ? raw.via : null
+  const tracks = sanitizeIntegrationTracks(raw.tracks)
+  return tracks.length || via ? { provider, via, tracks } : null
+}
+
 export function parseYandexPlaylistUrl(raw: string): { uid: string; kind: string } | null {
   try {
     const url = new URL(raw.trim())

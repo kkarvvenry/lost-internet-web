@@ -4,7 +4,7 @@ import { VIRTUALIZE_THRESHOLD, tableWindow } from '../lib/table'
 import { translate, type Language } from '../lib/i18n'
 import { PROVIDERS, buildSearchQuery, buildSearchUrl, isProviderId, normalizeServiceUrl, sanitizeLinks, type ProviderId, type TrackLinks } from '../lib/links'
 import { matchScore } from '../lib/match'
-import { parseSpotifyEmbedRef, parseSpotifyPlaylistUrl, parseSpotifyTrackUrl, type IntegrationProvider, type IntegrationTrack, type SpotifyEmbedRef } from '../lib/integrations'
+import { parseSpotifyEmbedRef, parseSpotifyPlaylistUrl, parseSpotifyTrackUrl, sanitizeImportSession, type IntegrationProvider, type IntegrationTrack, type SpotifyEmbedRef } from '../lib/integrations'
 import { sanitizeAccountData, sanitizeSettings, type Account, type AccountTrackRef } from '../lib/account'
 
 type SpotifyLinkStatus = {
@@ -90,6 +90,7 @@ const KEY_SETTINGS = 'settings'
 const KEY_PLAYLISTS = 'playlists'
 const KEY_LAST_TRACK = 'lastTrack'
 const KEY_SPOTIFY_EMBED = 'spotifyEmbed'
+const KEY_IMPORT_SESSION = 'importSession'
 
 const DEFAULT_SETTINGS: Settings = {
   volume: 0.72,
@@ -591,6 +592,13 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
     if (id === 'archive') setSort({ field: 'addedAt', dir: 'desc' })
     if (id === 'recent') setSort({ field: 'lastPlayed', dir: 'desc' })
   }
+
+  function clearImportSession() {
+    setImportResults([])
+    setImportVia(null)
+    setImportError('')
+    setSpotifyEmbed(null)
+  }
   async function persistTrack(track: Track) {
     if (!tracksRef.current.some(x => x.id === track.id)) return
     const { url: _url, artUrl: _artUrl, ...stored } = track
@@ -650,12 +658,19 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
       const savedPlaylists = meta.find(m => m.key === KEY_PLAYLISTS)?.value
       const lastTrack = meta.find(m => m.key === KEY_LAST_TRACK)?.value
       const savedEmbed = meta.find(m => m.key === KEY_SPOTIFY_EMBED)?.value
+      const savedImport = meta.find(m => m.key === KEY_IMPORT_SESSION)?.value
       if (savedSettings) setSettings(normalizeSettings(savedSettings))
       if (Array.isArray(savedPlaylists) && savedPlaylists.length) {
         setPlaylists(savedPlaylists)
         setSelectedPlaylistId(savedPlaylists[0].id)
       }
       setSpotifyEmbed(parseSpotifyEmbedRef(savedEmbed))
+      const importSession = sanitizeImportSession(savedImport)
+      if (importSession) {
+        setImportProvider(importSession.provider)
+        setImportResults(importSession.tracks)
+        setImportVia(importSession.via)
+      }
       const stored = await dbGetAll<any>(STORE_TRACKS)
       const hydrated: Track[] = stored.map(t => ({
         ...t,
@@ -713,10 +728,11 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
       dbPut(STORE_META, { key: KEY_SETTINGS, value: settings }),
       dbPut(STORE_META, { key: KEY_PLAYLISTS, value: playlists }),
       dbPut(STORE_META, { key: KEY_SPOTIFY_EMBED, value: spotifyEmbed }),
+      dbPut(STORE_META, { key: KEY_IMPORT_SESSION, value: importResults.length ? { provider: importProvider, via: importVia, tracks: importResults } : null }),
     ]
     if (currentId) writes.push(dbPut(STORE_META, { key: KEY_LAST_TRACK, value: currentId }))
     void Promise.all(writes).catch(() => warnStorage())
-  }, [ready, settings, playlists, currentId, spotifyEmbed])
+  }, [ready, settings, playlists, currentId, spotifyEmbed, importProvider, importVia, importResults])
 
   useEffect(() => {
     if (!toast) return
@@ -2451,6 +2467,9 @@ export function LostInternetApp({ onExit }: { onExit?: () => void }) {
               <button className={importProvider === 'spotify' ? 'is-active' : ''} aria-pressed={importProvider === 'spotify'} onClick={() => { setImportProvider('spotify'); setSpotifyEmbed(null) }}>SPOTIFY</button>
               <button className={importProvider === 'yandex' ? 'is-active' : ''} aria-pressed={importProvider === 'yandex'} onClick={() => { setImportProvider('yandex'); setSpotifyEmbed(null) }}>YANDEX</button>
             </div>
+            {Boolean(importResults.length) && (
+              <button className="li-btn li-btn--tiny" onClick={clearImportSession}>{tr('CLEAR')}</button>
+            )}
           </div>
           <div className="li-import__tools">
             <input
